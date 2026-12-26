@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pip Support</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --muted:#6b7686; --accent:#0f766e; --err:#b42318; }
+  @media (prefers-color-scheme: dark){ :root{ --bg:#12161c; --card:#1b212a; --ink:#e8ecf1; --muted:#9aa5b4; --accent:#2dd4bf; --err:#f97066; } }
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;height:100vh}
+  h1{font-size:1.2rem;margin:8px 0} .sub{color:var(--muted);font-size:.85rem;margin-bottom:8px}
+  #log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:8px 0}
+  .msg{padding:10px 14px;border-radius:12px;background:var(--card);max-width:90%;line-height:1.45;white-space:pre-wrap}
+  .user{align-self:flex-end;background:var(--accent);color:#fff}
+  .error{color:var(--err);border:1px solid var(--err)}
+  .src{font-size:.78rem;color:var(--muted);margin-top:6px}
+  details{margin-top:6px;font-size:.8rem;color:var(--muted)} details p{margin:4px 0}
+  form{display:flex;gap:8px;padding-top:8px} input{flex:1;padding:12px;border-radius:10px;border:1px solid var(--muted);background:var(--card);color:var(--ink);font-size:1rem}
+  button{padding:12px 18px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:1rem;cursor:pointer} button:disabled{opacity:.5;cursor:wait}
+  .dots::after{content:"Thinking…";animation:b 1s infinite alternate} @keyframes b{from{opacity:.3}to{opacity:1}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pip Support</h1>
+  <div class="sub">Ask about the Quillfern Pip-3 robot. Answers come from the product documentation.</div>
+  <div id="log"></div>
+  <form id="f">
+    <input id="q" placeholder="e.g. What does error E-42 mean?" maxlength="500" autocomplete="off" required>
+    <button id="b">Ask</button>
+  </form>
+</main>
+<script>
+const log = document.getElementById('log'), f = document.getElementById('f'),
+      q = document.getElementById('q'), b = document.getElementById('b');
+
+function add(cls, text) {
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+
+f.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const question = q.value.trim(); if (!question) return;
+  add('user', question); q.value = ''; b.disabled = true;
+  const loading = add('', ''); loading.classList.add('dots');
+  try {
+    const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({question})});
+    const data = await r.json();
+    loading.remove();
+    if (!r.ok) { add('error', data.error || 'Something went wrong.'); return; }
+    const m = add('', data.answer);
+    if (data.sources && data.sources.length) {
+      const s = document.createElement('div'); s.className = 'src'; s.textContent = 'Sources: ' + data.sources.join(', '); m.appendChild(s);
+    }
+    if (data.retrieved) {
+      const det = document.createElement('details');
+      det.innerHTML = '<summary>Retrieved passages</summary>';
+      data.retrieved.forEach(h => { const p = document.createElement('p'); p.textContent = '[' + h.source + '] ' + h.text.slice(0, 200) + '…'; det.appendChild(p); });
+      m.appendChild(det);
+    }
+  } catch (err) {
+    loading.remove(); add('error', 'Network error: could not reach the server.');
+  } finally { b.disabled = false; q.focus(); }
+});
+</script>
+</body>
+</html>

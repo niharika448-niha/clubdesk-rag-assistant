@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClubDesk - Ask the handbook</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f5f7; color: #16181d; }
+  main { max-width: 680px; margin: 0 auto; padding: 24px 16px 140px; }
+  h1 { margin: 0 0 4px; }
+  .muted { color: #5c6370; margin-top: 0; }
+  .examples button { margin: 0 6px 8px 0; background: #fff; color: #16181d; border: 1px solid #ccd0d8; }
+  .msg { padding: 12px 14px; border-radius: 10px; margin: 12px 0; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user { background: #2346c9; color: #fff; margin-left: 15%; }
+  .error { background: #fdecec; color: #8a1c1c; }
+  details { margin-top: 10px; font-size: 14px; }
+  details div { border-top: 1px solid #e3e5ea; padding: 8px 0; }
+  form { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #ddd; padding: 12px; }
+  .row { display: flex; gap: 8px; max-width: 680px; margin: 0 auto; }
+  input { flex: 1; min-width: 0; padding: 12px; font-size: 16px; border: 1px solid #ccd0d8; border-radius: 8px; }
+  button { padding: 9px 16px; border: 0; border-radius: 8px; background: #2346c9; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ClubDesk</h1>
+  <p class="muted">Ask about the Orbit Robotics Club handbook. Answers come only from its documents.</p>
+  <div class="examples">
+    <button type="button">How much is the joining fee for first-years?</button>
+    <button type="button">Where do I put a swollen battery?</button>
+    <button type="button">What is the late fee for borrowed kits?</button>
+  </div>
+  <div id="log" aria-live="polite"></div>
+</main>
+<form id="form">
+  <div class="row">
+    <input id="question" maxlength="500" placeholder="Type your question" aria-label="Your question" required>
+    <button id="send">Ask</button>
+  </div>
+</form>
+<script>
+const form = document.getElementById('form');
+const input = document.getElementById('question');
+const send = document.getElementById('send');
+const log = document.getElementById('log');
+
+// textContent is used everywhere so model output can never run as HTML.
+function add(tag, className, text, parent = log) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+document.querySelectorAll('.examples button').forEach((button) => {
+  button.addEventListener('click', () => {
+    if (send.disabled) return;
+    input.value = button.textContent;
+    form.requestSubmit();
+  });
+});
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const question = input.value.trim();
+  if (!question || send.disabled) return;
+  add('div', 'msg user', question);
+  const reply = add('div', 'msg', 'Searching the handbook...');
+  send.disabled = true;
+  input.value = '';
+  reply.scrollIntoView();
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
+
+    reply.textContent = data.answer;
+    const cited = data.retrieved.filter((c) => c.cited);
+    if (cited.length) add('p', 'muted', 'Sources: ' + cited.map((c) => `${c.file} (${c.label.split(' > ').pop()})`).join(', '), reply);
+    const details = add('details', '', '', reply);
+    add('summary', '', 'Show retrieved passages', details);
+    data.retrieved.forEach((c) => add('div', '', `${c.cited ? 'USED - ' : ''}score ${c.score}\n${c.text}`, details));
+  } catch (error) {
+    reply.classList.add('error');
+    reply.textContent = 'Error: ' + (error.message || 'Could not reach the server.');
+    input.value = question;
+  } finally {
+    send.disabled = false;
+    input.focus();
+  }
+});
+</script>
+</body>
+</html>
